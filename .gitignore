@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+
+# Zbudowany program i pliki, które tworzy przy działaniu
+Ostrzej-gotowy/*
+!Ostrzej-gotowy/CZYTAJ.md
+!Ostrzej-gotowy/LICENSE-Anime4K.txt

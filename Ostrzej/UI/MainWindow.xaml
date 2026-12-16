@@ -1,0 +1,94 @@
+<Window x:Class="Ostrzej.UI.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Ostrzej" Width="520" SizeToContent="Height" ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen" Icon="/ikona.ico" FontSize="14" UseLayoutRounding="True">
+    <Window.Resources>
+        <Style x:Key="Naglowek" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,20,0,6" />
+        </Style>
+        <Style x:Key="Opis" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style x:Key="Klawisz" TargetType="Border">
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorSecondaryBrush}" />
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="Margin" Value="0,3,12,3" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+    </Window.Resources>
+    <StackPanel Margin="24,16,24,24">
+        <Border CornerRadius="8" Padding="16,14" BorderThickness="1"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Ellipse x:Name="Lampka" Width="12" Height="12" Margin="0,6,12,0" VerticalAlignment="Top" />
+                <StackPanel Grid.Column="1">
+                    <TextBlock x:Name="Stan" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock x:Name="Szczegoly" Style="{StaticResource Opis}" Margin="0,2,0,0" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <TextBlock Style="{StaticResource Naglowek}" Text="Rodzaj obrazu" />
+        <ComboBox x:Name="Tryb" HorizontalAlignment="Stretch" AutomationProperties.Name="Rodzaj obrazu" />
+        <TextBlock x:Name="TrybOpis" Style="{StaticResource Opis}" Margin="0,6,0,0" MinHeight="36" />
+
+        <TextBlock Style="{StaticResource Naglowek}" Text="Dokładność sieci neuronowej" />
+        <StackPanel x:Name="Jakosc" Orientation="Horizontal">
+            <RadioButton GroupName="jakosc" Content="Szybka" Tag="Fast" Margin="0,0,20,0" />
+            <RadioButton GroupName="jakosc" Content="Wysoka" Tag="High" Margin="0,0,20,0" />
+            <RadioButton GroupName="jakosc" Content="Najwyższa" Tag="Max" />
+        </StackPanel>
+
+        <DockPanel Margin="0,20,0,2">
+            <TextBlock x:Name="OstroscTekst" DockPanel.Dock="Right" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            <TextBlock FontWeight="SemiBold" Text="Dodatkowe wyostrzenie" />
+        </DockPanel>
+        <Slider x:Name="Ostrosc" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" LargeChange="10" SmallChange="5"
+                AutomationProperties.Name="Dodatkowe wyostrzenie w procentach" />
+
+        <TextBlock Style="{StaticResource Naglowek}" Text="Rozdzielczość filmu" />
+        <StackPanel x:Name="Zrodlo" Orientation="Horizontal">
+            <StackPanel.Resources>
+                <Style TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}"><Setter Property="MinWidth" Value="0" /></Style>
+            </StackPanel.Resources>
+            <RadioButton GroupName="zrodlo" Content="Wykryj" Tag="0" Margin="0,0,20,0" />
+            <RadioButton GroupName="zrodlo" Content="1080p" Tag="1080" Margin="0,0,20,0" />
+            <RadioButton GroupName="zrodlo" Content="720p" Tag="720" Margin="0,0,20,0" />
+            <RadioButton GroupName="zrodlo" Content="480p" Tag="480" />
+        </StackPanel>
+
+        <CheckBox x:Name="Auto" Margin="0,20,0,0" Content="Włączaj się przy filmie na pełnym ekranie" />
+        <CheckBox x:Name="Autostart" Margin="0,4,0,0" Content="Uruchamiaj razem z Windowsem" />
+
+        <TextBlock Style="{StaticResource Naglowek}" Text="Skróty podczas filmu" />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition /><RowDefinition /><RowDefinition />
+            </Grid.RowDefinitions>
+            <Border Grid.Row="0" Style="{StaticResource Klawisz}"><TextBlock Text="Ctrl + Shift + F10" /></Border>
+            <TextBlock Grid.Row="0" Grid.Column="1" VerticalAlignment="Center" Text="Włącz lub wyłącz" />
+            <Border Grid.Row="1" Style="{StaticResource Klawisz}"><TextBlock Text="Ctrl + Shift + F11" /></Border>
+            <TextBlock Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Text="Porównaj: po lewej oryginał" />
+            <Border Grid.Row="2" Style="{StaticResource Klawisz}"><TextBlock Text="Ctrl + Shift + F12" /></Border>
+            <TextBlock Grid.Row="2" Grid.Column="1" VerticalAlignment="Center" Text="Następny rodzaj obrazu" />
+        </Grid>
+        <TextBlock x:Name="SkrotyBlad" Style="{StaticResource Opis}" Visibility="Collapsed" />
+    </StackPanel>
+</Window>
