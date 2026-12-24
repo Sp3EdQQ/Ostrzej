@@ -6,7 +6,8 @@ final class Hotkeys {
     private static var installed = false
     private var refs: [EventHotKeyRef] = []
 
-    /// Rejestruje Ctrl + Shift + klawisz. Zwraca fałsz, gdy skrót zajął inny program.
+    /// Rejestruje Ctrl + Shift + klawisz. Zwraca fałsz, gdy system odmówi.
+    /// macOS nie mówi, że ten sam skrót ma już inny program: wtedy reagują oba.
     func register(id: UInt32, key: Int, _ action: @escaping () -> Void) -> Bool {
         if !Hotkeys.installed {
             var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))

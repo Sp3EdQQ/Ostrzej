@@ -39,6 +39,7 @@ final class Model: ObservableObject {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private static let showSignal = Notification.Name("io.github.sp3edqq.ostrzej.pokaz")
     private let background: Bool
     private var model: Model!
     private var window: NSWindow!
@@ -51,10 +52,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Drugie uruchomienie tylko pokazuje okno już działającego programu.
         if let id = Bundle.main.bundleIdentifier,
            let other = NSRunningApplication.runningApplications(withBundleIdentifier: id).first(where: { $0.processIdentifier != getpid() }) {
+            DistributedNotificationCenter.default().postNotificationName(Self.showSignal, object: nil, deliverImmediately: true)
             other.activate()
             NSApp.terminate(nil)
             return
         }
+
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(showWindow), name: Self.showSignal, object: nil)
 
         model = Model(Settings.load())
         model.engine.onStatus = { [weak self] s in self?.model.status = s }
