@@ -62,7 +62,7 @@ struct MainView: View {
                 shortcut("⌃ ⇧ F12", "Następny rodzaj obrazu")
             }
             if !model.takenHotkeys.isEmpty {
-                note("Inny program zajmuje skrót Ctrl + Shift + \(model.takenHotkeys.joined(separator: ", ")), więc tu nie zadziała.")
+                note("System nie przyjął skrótu Ctrl + Shift + \(model.takenHotkeys.joined(separator: ", ")), więc tu nie zadziała.")
             }
         }
         .padding(EdgeInsets(top: 16, leading: 24, bottom: 24, trailing: 24))
@@ -96,6 +96,8 @@ struct MainView: View {
         switch s.state {
         case .running: return ("Wyostrzam obraz", runningDetail(s), .green)
         case .preparing: return ("Przygotowuję sieć neuronową", "Trwa to kilka sekund.", .yellow)
+        case .detecting: return ("Rozpoznaję film", "\(s.program.isEmpty ? "Program" : s.program): wyostrzanie włączy się, gdy rozpoznam rozdzielczość. Ctrl + Shift + F10 włącza je od razu.", .yellow)
+        case .native: return ("Nie widzę powiększonego filmu", "To zwykła strona albo film w rozdzielczości ekranu. Ctrl + Shift + F10 włącza wyostrzanie mimo to.", .gray)
         case .protected: return ("Ten film jest chroniony", "\(s.program.isEmpty ? "Program" : s.program) oddaje czarny obraz (DRM), więc nie mogę go poprawić. Oglądasz oryginał.", .yellow)
         case .paused: return ("Wyłączone", model.settings.auto ? "Ctrl + Shift + F10 włącza z powrotem." : "Włącz film na pełnym ekranie i naciśnij Ctrl + Shift + F10.", .gray)
         case .noPermission: return ("Potrzebna zgoda na nagrywanie ekranu", "Bez niej nie widzę filmu. Włącz Ostrzej na liście „Nagrywanie ekranu i dźwięku systemowego”, a potem uruchom program ponownie.", .yellow)
@@ -109,7 +111,8 @@ struct MainView: View {
         let name = s.program.isEmpty ? "Program" : s.program
         let src = s.srcH == s.outH ? "\(name): film w rozdzielczości ekranu, \(s.outW)×\(s.outH)"
             : "\(name): \(s.srcW)×\(s.srcH)\(s.detected ? "" : " (założone)") → \(s.outW)×\(s.outH)"
-        return "\(src)\n\(String(format: "%.1f", s.gpuMs)) ms na klatkę, \(Int(s.fps)) kl./s"
+        let slow = s.slow ? "\nKarta nie nadąża i gubi klatki. Wybierz niższą dokładność." : ""
+        return "\(src)\n\(String(format: "%.1f", s.gpuMs)) ms na klatkę, \(Int(s.fps)) kl./s\(slow)"
     }
 
     private func header(_ text: String) -> some View {

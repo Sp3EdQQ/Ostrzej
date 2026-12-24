@@ -32,13 +32,17 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         cfg.pixelFormat = kCVPixelFormatType_32BGRA
         cfg.colorSpaceName = CGColorSpace.sRGB
         cfg.showsCursor = false // system rysuje kursor sam, nad nakładką
-        cfg.queueDepth = 4
+        cfg.queueDepth = 6 // silnik trzyma do trzech klatek naraz; przy czterech buforach strumień staje
         cfg.minimumFrameInterval = CMTime(value: 1, timescale: 120)
         cfg.capturesAudio = false
 
         let s = SCStream(filter: filter, configuration: cfg, delegate: self)
         try s.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
-        let _: Bool = try Self.wait { done in s.startCapture { e in done(e == nil ? true : nil, e) } }
+        do { let _: Bool = try Self.wait { done in s.startCapture { e in done(e == nil ? true : nil, e) } } }
+        catch {
+            s.stopCapture { _ in } // spóźniony start nie może zostawić nagrywania w tle
+            throw error
+        }
         stream = s
     }
 

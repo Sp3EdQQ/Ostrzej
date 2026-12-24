@@ -7,7 +7,8 @@ import QuartzCore
 final class Overlay {
     private var window: NSWindow!
     private var layer: CAMetalLayer!
-    private var visible = false, closed = false
+    private(set) var visible = false
+    private var closed = false
     private(set) var windowID: CGWindowID = 0
 
     init(_ gpu: Gpu, displayID: CGDirectDisplayID, w: Int, h: Int) throws {
@@ -15,8 +16,8 @@ final class Overlay {
         DispatchQueue.main.sync {
             guard let screen = Screens.screen(displayID) else { failure = GpuError("Ekran został odłączony."); return }
             let win = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
-            // Okno przezroczyste dla systemu: przeglądarka pod spodem nie uznaje się za zasłoniętą
-            // (zasłonięta przestaje rysować film), a mysz przechodzi na wylot.
+            // Mysz przechodzi na wylot. Okno i jego warstwa są zgłoszone jako przezroczyste (choć rysujemy pełne piksele),
+            // żeby przeglądarka pod spodem nie uznała się za zasłoniętą: zasłonięta przestaje rysować film.
             win.isOpaque = false
             win.backgroundColor = .clear
             win.hasShadow = false
@@ -32,7 +33,7 @@ final class Overlay {
             metal.pixelFormat = .bgra8Unorm
             metal.framebufferOnly = false // rysujemy shaderem obliczeniowym
             metal.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
-            metal.isOpaque = true
+            metal.isOpaque = false
             metal.contentsScale = screen.backingScaleFactor
             metal.drawableSize = CGSize(width: w, height: h)
             metal.allowsNextDrawableTimeout = true

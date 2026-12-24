@@ -9,13 +9,25 @@ struct FullscreenWindow: Equatable {
     let bundleID: String
     let displayID: CGDirectDisplayID
     let pixelW: Int, pixelH: Int
+    var bounds = CGRect.zero
+    /// Piksele zajęte przez wcięcie w ekranie nad oknem.
+    var topInset = 0
+    /// Fałsz: okno leży pod wcięciem, ale program na wierzchu nie zgłasza pełnego ekranu, więc może to być zwykłe duże okno.
+    var confirmed = true
+
+    /// Ten sam ekran i rozmiar, w punktach i w pikselach (te same piksele mogą mieć inny rozmiar w punktach).
+    func samePlace(as o: FullscreenWindow) -> Bool {
+        displayID == o.displayID && pixelW == o.pixelW && pixelH == o.pixelH && bounds == o.bounds
+    }
 }
 
 struct ScreenSnapshot {
-    /// Wszystkie widoczne okna pełnoekranowe.
+    /// Wszystkie widoczne okna wielkości ekranu, także niepotwierdzone.
     let fullscreen: [FullscreenWindow]
     /// Pełnoekranowe okno programu, który jest na wierzchu.
     let frontmost: FullscreenWindow?
+    /// Numery wszystkich widocznych okien.
+    var onScreen: Set<CGWindowID> = []
 }
 
 enum Screens {
@@ -27,6 +39,14 @@ enum Screens {
 
     static func screen(_ display: CGDirectDisplayID) -> NSScreen? {
         NSScreen.screens.first { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == display }
+    }
+
+    /// Czy okno nadal istnieje, choćby na niewidocznym pulpicie.
+    static func exists(_ id: CGWindowID) -> Bool {
+        // `CGWindowListCopyWindowInfo` pomija tu okna z innych pulpitów, a ta funkcja je zwraca.
+        var item = UnsafeRawPointer(bitPattern: UInt(id))
+        guard let ids = CFArrayCreate(nil, &item, 1, nil), let info = CGWindowListCreateDescriptionFromArray(ids) else { return false }
+        return CFArrayGetCount(info) > 0
     }
 
     /// Wołać z głównego wątku.
@@ -43,22 +63,26 @@ enum Screens {
             return ScreenSnapshot(fullscreen: [], frontmost: nil)
         }
         var found: [FullscreenWindow] = []
+        var onScreen: Set<CGWindowID> = []
         for w in list {
             guard (w[kCGWindowLayer] as? Int) == 0, let pid = w[kCGWindowOwnerPID] as? pid_t, pid != me, let id = w[kCGWindowNumber] as? CGWindowID,
                   let dict = w[kCGWindowBounds], let b = CGRect(dictionaryRepresentation: dict as! CFDictionary) else { continue }
+            onScreen.insert(id)
             if let alpha = w[kCGWindowAlpha] as? Double, alpha <= 0 { continue }
             for d in displays {
                 // Na ekranie z wcięciem film na pełnym ekranie zaczyna się pod wcięciem.
-                let below = d.notch > 0 && systemFullscreen && abs(b.minX - d.bounds.minX) < 1 && abs(b.width - d.bounds.width) < 1
+                let below = d.notch > 0 && abs(b.minX - d.bounds.minX) < 1 && abs(b.width - d.bounds.width) < 1
                     && abs(b.maxY - d.bounds.maxY) < 1 && abs(b.minY - d.bounds.minY - d.notch) < 2
-                guard b.equalTo(d.bounds) || below else { continue }
+                let whole = b.equalTo(d.bounds)
+                guard whole || below else { continue }
                 let app = NSRunningApplication(processIdentifier: pid)
                 let (pw, ph) = pixelSize(d.id)
                 found.append(FullscreenWindow(windowID: id, pid: pid, program: app?.localizedName ?? (w[kCGWindowOwnerName] as? String) ?? "",
-                                              bundleID: app?.bundleIdentifier ?? "", displayID: d.id, pixelW: pw, pixelH: ph))
+                                              bundleID: app?.bundleIdentifier ?? "", displayID: d.id, pixelW: pw, pixelH: ph, bounds: b,
+                                              topInset: whole ? 0 : Int((d.notch * CGFloat(ph) / d.bounds.height).rounded()), confirmed: whole || systemFullscreen))
                 break
             }
         }
-        return ScreenSnapshot(fullscreen: found, frontmost: found.first { $0.pid == front })
+        return ScreenSnapshot(fullscreen: found, frontmost: found.first { $0.pid == front && $0.confirmed }, onScreen: onScreen)
     }
 }
