@@ -30,7 +30,9 @@ struct PipelineConfig: Equatable, CustomStringConvertible {
 /// Cały tor obrazu: cofnięcie skalowania → sieć neuronowa → dopasowanie do ekranu.
 final class Pipeline {
     private let gpu: Gpu
-    private var layers: [String: MTLTexture] = [:]
+    /// Tekstury pośrednie, których żaden dalszy krok już nie czyta. Kroki idą po kolei, więc można pisać po nich od nowa.
+    private var free: [MTLTexture] = []
+    private var pooled: Set<ObjectIdentifier> = []
     private var steps: [Step] = []
     private var current: MTLTexture
 
@@ -45,6 +47,8 @@ final class Pipeline {
         input = try gpu.texture(cfg.screenW, cfg.screenH, .bgra8Unorm)
         current = input
         try build()
+        free = []
+        pooled = []
     }
 
     static func netSize(_ q: Quality) -> String { q == .Fast ? "M" : q == .High ? "VL" : "UL" }
@@ -75,12 +79,15 @@ final class Pipeline {
             try network((c.mode == .Anime ? "Restore_CNN_" : "Restore_CNN_Soft_") + size)
             if c.scale > 1.15 { try network("Upscale_CNN_x2_" + size) }
         }
-        // Przy 480p i 360p jedno podwojenie nie wystarcza. Druga sieć działa na 4× większym obrazie, więc jest mniejsza.
-        if c.scale > 2.2 {
+        // Przy 720p i mniej jedno podwojenie nie wystarcza. Druga sieć działa na 4× większym obrazie, więc jest mniejsza.
+        // Film 1080p na ekranie 5K jej nie potrzebuje: liczyłaby się w 8K i nie nadążała za 24 kl./s.
+        // Wysokość liczymy bez czarnych pasów, z zapasem na zaokrąglenia.
+        if c.scale > 2.2 && min(c.srcH, c.srcW * 9 / 16) <= 760 {
             try network(c.mode == .Anime ? "Restore_CNN_M" : "Restore_CNN_Soft_M")
             try network("Upscale_CNN_x2_M")
         }
         try clampHighlights(peak)
+        recycle(peak)
         try toScreen(.CatmullRom)
     }
 
@@ -90,7 +97,17 @@ final class Pipeline {
         steps.append(.compute(ComputeStep(kernel: try gpu.kernel(msl), textures: [output] + inputs, table: table, params: params)))
     }
 
-    private func newTex(_ w: Int, _ h: Int, _ f: MTLPixelFormat = .rgba16Float) throws -> MTLTexture { try gpu.texture(w, h, f) }
+    private func newTex(_ w: Int, _ h: Int, _ f: MTLPixelFormat = .rgba16Float) throws -> MTLTexture {
+        if let i = free.firstIndex(where: { $0.width == w && $0.height == h && $0.pixelFormat == f }) { return free.remove(at: i) }
+        let t = try gpu.texture(w, h, f)
+        pooled.insert(ObjectIdentifier(t))
+        return t
+    }
+
+    /// Oddaje teksturę do ponownego użycia. Wejścia i tekstury MetalFX nie pochodzą z `newTex`, więc zostają.
+    private func recycle(_ t: MTLTexture) {
+        if pooled.contains(ObjectIdentifier(t)) && !free.contains(where: { $0 === t }) { free.append(t) }
+    }
 
     /// Kompiluje wszystkie warstwy naraz; kolejne użycie bierze je z pamięci.
     static func compile(_ gpu: Gpu, _ passes: [NetPass]) throws {
@@ -106,30 +123,36 @@ final class Pipeline {
         let passes = try Anime4K.load(name)
         try Pipeline.compile(gpu, passes)
 
+        // Ostatni krok, w którym warstwa jest potrzebna.
+        var lastUse: [String: Int] = [:]
+        for (i, p) in passes.enumerated() { for name in p.inputs + [p.output] { lastUse[name] = i } }
+
         var main = current
-        for p in passes {
+        var layers: [String: MTLTexture] = [:]
+        for (i, p) in passes.enumerated() {
             let inputs = try p.inputs.map { i -> MTLTexture in
                 if i == "MAIN" { return main }
-                guard let t = layers[layerKey(i, main)] else { throw GpuError("Sieć \(name): brak warstwy \(i)") }
+                guard let t = layers[i] else { throw GpuError("Sieć \(name): brak warstwy \(i)") }
                 return t
             }
             let w = inputs[0].width * p.scale, h = inputs[0].height * p.scale
             if p.output == "MAIN" {
                 let o = try newTex(w, h)
                 try compute(p.msl, inputs, o)
+                recycle(main)
                 main = o
             } else {
-                let key = layerKey(p.output, main)
-                let o = try layers[key] ?? newTex(w, h)
-                layers[key] = o
+                let o = try layers[p.output] ?? newTex(w, h)
+                layers[p.output] = o
                 try compute(p.msl, inputs, o)
+            }
+            for (name, last) in lastUse where last == i {
+                if let t = layers.removeValue(forKey: name) { recycle(t) }
             }
         }
         current = main
         summary += (summary.isEmpty ? "" : " → ") + name.replacingOccurrences(of: "_CNN", with: "").replacingOccurrences(of: "_x2", with: "×2").replacingOccurrences(of: "_", with: " ")
     }
-
-    private func layerKey(_ name: String, _ main: MTLTexture) -> String { "\(name)@\(main.width)x\(main.height)" }
 
     private func toScreen(_ kernel: Kernel) throws {
         let zoom = current.width / config.srcW
@@ -140,8 +163,10 @@ final class Pipeline {
     private func scale(_ horizontal: Weights, _ vertical: Weights) throws {
         let mid = try newTex(horizontal.outSize, current.height)
         try filter(horizontal, current, mid, horizontal: true)
+        recycle(current)
         let o = try newTex(horizontal.outSize, vertical.outSize)
         try filter(vertical, mid, o, horizontal: false)
+        recycle(mid)
         current = o
     }
 
@@ -195,6 +220,7 @@ final class Pipeline {
                 Out.write(float4(c - max(0.0, l - Peak.sample(Linear, uv, level(0)).r), 1), id);
             }
             """, [current, peak], o)
+        recycle(current)
         current = o
     }
 
