@@ -17,6 +17,10 @@ struct Detected: Equatable {
 enum SourceDetector {
     private static let heights = [1440, 1080, 900, 720, 576, 540, 480, 360]
     private static let widths = [1920, 1600, 1440, 1280, 1024, 960, 854, 852, 848, 720, 640]
+    /// Szerokości filmów 16:9 i 4:3 o podanej wysokości.
+    private static func widths(for height: Int) -> [Int] {
+        height == 480 ? [854, 852, 848, 720, 640] : [Int((Double(height) * 16 / 9).rounded()), height * 4 / 3]
+    }
     private static let segment = 48, minSegments = 12
 
     private struct Key: Hashable { let big: Int, small: Int; let kernel: Kernel }
@@ -24,11 +28,12 @@ enum SourceDetector {
     private static let lock = NSLock()
 
     /// - Parameter columns: pionowe paski jasności `columns[kolumna][wiersz]`, zakres 0–255.
+    /// - Parameter only: wysokość wybrana ręcznie; 0 = sprawdź wszystkie.
     /// - Returns: `conclusive` jest fałszem, gdy scena jest zbyt gładka, żeby cokolwiek o niej powiedzieć.
-    static func run(_ columns: [[Double]], screenW: Int, log: ((String) -> Void)? = nil) -> (found: Detected?, conclusive: Bool) {
+    static func run(_ columns: [[Double]], screenW: Int, only: Int = 0, log: ((String) -> Void)? = nil) -> (found: Detected?, conclusive: Bool) {
         let conclusive = useful(columns).count >= 6
         let screenH = columns[0].count
-        if let full = best(columns, heights, log) {
+        if let full = best(columns, only > 0 ? [only] : heights, log) {
             let scale = Double(screenH) / Double(full.height)
             return (Detected(width: Int((Double(screenW) / scale).rounded(.toNearestOrEven)), height: full.height, kernel: full.kernel,
                              scale: scale, shiftY: 0, confidence: full.score), conclusive)
@@ -41,8 +46,9 @@ enum SourceDetector {
         let content = bottom - top
         if content == screenH || Double(content) < Double(screenH) * 0.4 { return (nil, conclusive) }
         let cut = columns.map { Array($0[top..<bottom]) }
-        var hs: [Int] = []
-        for w in widths {
+        // Najpierw film, który wypełnia tę część na wysokość (np. 4:3 pod wcięciem), potem wypełniający szerokość.
+        var hs = only > 0 ? [only] : heights
+        for w in only > 0 ? widths(for: only) : widths {
             let h = Int((Double(content) * Double(w) / Double(screenW) / 2).rounded(.toNearestOrEven)) * 2
             if !hs.contains(h) { hs.append(h) }
         }
