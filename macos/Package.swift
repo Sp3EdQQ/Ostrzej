@@ -7,8 +7,7 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "Ostrzej",
-            path: "Sources/Ostrzej",
-            swiftSettings: [.unsafeFlags(["-Ounchecked"], .when(configuration: .release))]
+            path: "Sources/Ostrzej"
         ),
     ]
 )

@@ -11,6 +11,19 @@ enum Cli {
         return a[i + 1]
     }
 
+    /// Liczba dodatnia albo wartość domyślna, gdy argumentu nie podano. Błędny argument kończy program komunikatem.
+    private static func number(_ a: [String], _ name: String, _ fallback: Int) throws -> Int {
+        guard a.contains("--" + name) else { return fallback }
+        guard let v = Int(arg(a, name) ?? ""), v > 0 else { throw GpuError("--\(name) wymaga liczby całkowitej większej od zera.") }
+        return v
+    }
+
+    private static func real(_ a: [String], _ name: String) throws -> Double {
+        guard a.contains("--" + name) else { return 0 }
+        guard let v = Double(arg(a, name) ?? ""), v.isFinite else { throw GpuError("--\(name) wymaga liczby.") }
+        return v
+    }
+
     static func run(_ a: [String]) -> Int32 {
         do {
             switch a[0] {
@@ -26,20 +39,23 @@ enum Cli {
     private static func image(_ a: [String]) throws -> Int32 {
         guard a.count >= 3 else { print("--obraz wej.png wyj.png"); return 2 }
         var (px, w, h) = try loadPng(a[1])
-        let srcH = Int(arg(a, "srch") ?? "") ?? h
-        let outW = Int(arg(a, "outw") ?? "") ?? w, outH = Int(arg(a, "outh") ?? "") ?? h
+        let srcH = try number(a, "srch", h)
+        let outW = try number(a, "outw", w), outH = try number(a, "outh", h)
         guard let kernel = Kernel(rawValue: arg(a, "filtr") ?? "Bilinear"), let mode = Mode(rawValue: arg(a, "tryb") ?? "Anime"),
               let quality = Quality(rawValue: arg(a, "jakosc") ?? "High") else { print("Nieznany filtr, tryb albo jakość"); return 2 }
-        let sharpen = (Float(arg(a, "ostrosc") ?? "") ?? 0) / 100
+        let sharpen = Float(min(max(try real(a, "ostrosc"), 0), 100)) / 100
+        let loops = try number(a, "petla", 30)
         let gpu = try Gpu()
         if outW != w || outH != h { px = stretch(px, w, h, outW, outH, kernel); w = outW; h = outH }
 
         let began = Date()
-        let forced = Double(arg(a, "skala") ?? "") ?? 0
+        let forced = try real(a, "skala")
+        if forced > 0 && forced < 1 { throw GpuError("--skala nie może być mniejsza od 1.") }
+        if srcH > h || srcH < 16 { throw GpuError("--srch musi być między 16 a wysokością ekranu (\(h)).") }
         let cfg = PipelineConfig(screenW: w, screenH: h, scale: forced > 0 ? forced : Double(h) / Double(srcH),
-                                 shiftY: Double(arg(a, "przesun") ?? "") ?? 0, kernel: kernel, mode: mode, quality: quality)
+                                 shiftY: try real(a, "przesun"), kernel: kernel, mode: mode, quality: quality)
         let p = try Pipeline(gpu, cfg)
-        print("\(gpu.name): \(cfg.srcW)x\(cfg.srcH) -> \(w)x\(h) [\(p.summary)] przygotowanie \(Int(Date().timeIntervalSince(began) * 1000)) ms")
+        print("\(gpu.name): \(cfg.srcW)x\(cfg.srcH) -> \(w)x\(h) [\(p.summary)] przygotowanie \(Int(Date().timeIntervalSince(began) * 1000)) ms, pamięć \(gpu.device.currentAllocatedSize >> 20) MB")
         px.withUnsafeBytes {
             let t = try? gpu.texture(w, h, .bgra8Unorm, usage: .shaderRead, shared: true)
             t?.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: w * 4)
@@ -51,7 +67,7 @@ enum Cli {
         }
         let target = try gpu.texture(w, h, .bgra8Unorm, shared: true)
         var times: [Double] = []
-        for _ in 0..<(Int(arg(a, "petla") ?? "") ?? 30) {
+        for _ in 0..<loops {
             guard let cmd = gpu.queue.makeCommandBuffer() else { throw GpuError("Brak bufora poleceń") }
             p.encode(cmd)
             try Pipeline.compose(gpu, cmd, image: p.result, original: p.input, target: target, sharpen: sharpen, split: 0)
@@ -66,7 +82,7 @@ enum Cli {
         return 0
     }
 
-    // --wykryj obraz.png [--pokaz]
+    // --wykryj obraz.png [--srch 1080] [--pokaz]
     private static func detect(_ a: [String]) throws -> Int32 {
         guard a.count >= 2 else { print("--wykryj obraz.png"); return 2 }
         let (px, w, h) = try loadPng(a[1])
@@ -74,7 +90,7 @@ enum Cli {
         var cols: [[Double]] = []
         for i in 0..<UpscaleEngine.strips { for x in 0..<UpscaleEngine.stripW { cols.append(all[UpscaleEngine.stripX(i, w) + x]) } }
         let began = Date()
-        let (d, conclusive) = SourceDetector.run(cols, screenW: w, log: a.contains("--pokaz") ? { print($0) } : nil)
+        let (d, conclusive) = SourceDetector.run(cols, screenW: w, only: a.contains("--srch") ? try number(a, "srch", h) : 0, log: a.contains("--pokaz") ? { print($0) } : nil)
         let ms = Int(Date().timeIntervalSince(began) * 1000)
         if let d {
             print("\(d.width)x\(d.height), \(d.kernel.rawValue), skala \(String(format: "%.5f", d.scale)), przesunięcie \(d.shiftY), pewność \(String(format: "%.1f", d.confidence)) (\(ms) ms)")
@@ -94,8 +110,7 @@ enum Cli {
         var ids = [CGDirectDisplayID](repeating: 0, count: 16)
         var n: UInt32 = 0
         CGGetActiveDisplayList(16, &ids, &n)
-        let index = Int(arg(a, "ekran") ?? "") ?? 0
-        guard index < Int(n) else { print("Nie ma takiego ekranu"); return 1 }
+        guard let index = a.contains("--ekran") ? Int(arg(a, "ekran") ?? "") : 0, index >= 0, index < Int(n) else { print("Nie ma takiego ekranu"); return 1 }
         let (w, h) = Screens.pixelSize(ids[index])
         let done = DispatchSemaphore(value: 0)
         var frame: [UInt8]?
