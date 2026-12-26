@@ -1,6 +1,6 @@
 # Ostrzej
 
-Program na Windows, który wyostrza i powiększa anime do rozdzielczości monitora na żywo, w przeglądarce i w odtwarzaczu.
+Program na Windows i macOS, który wyostrza i powiększa anime do rozdzielczości monitora na żywo, w przeglądarce i w odtwarzaczu.
 Włączasz film na pełnym ekranie, a program sam go wykrywa.
 
 ![Porównanie: sama przeglądarka i program Ostrzej dla filmu 1080p, 720p i 480p](porownanie.png)
@@ -16,7 +16,12 @@ Porównanie pochodzi z narysowanej klatki testowej na ekranie 2560×1440.
 
 Skróty, wymagania i ograniczenia opisuje [instrukcja](Ostrzej-gotowy/CZYTAJ.md).
 
+Na Macach z procesorem Apple te same kroki wykonują ScreenCaptureKit i Metal.
+Różnice opisuje [instrukcja dla macOS](macos/CZYTAJ.md).
+
 ## Budowanie
+
+### Windows
 
 Potrzebny jest [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). W folderze `Ostrzej`:
 
@@ -25,6 +30,16 @@ dotnet publish -c Release --self-contained true -p:PublishSingleFile=true -p:Inc
 ```
 
 Powstaje jeden plik `Ostrzej.exe` (około 70 MB), który działa bez instalowania .NET.
+
+### macOS (procesor Apple)
+
+Potrzebne są narzędzia wiersza poleceń Xcode (`xcode-select --install`) i macOS 14 lub nowszy:
+
+```bash
+./macos/build.sh
+```
+
+Powstaje `macos/build/Ostrzej.app`.
 
 ## Znany błąd
 
